@@ -4,7 +4,7 @@ Tags: blocks, block editor, patterns, export, import
 Requires at least: 6.3
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -61,6 +61,11 @@ No. Copying, downloading, and importing all run in your browser. Saving a patter
 
 == Changelog ==
 
+= 1.2.0 =
+* New: synced patterns are now included in exports. Copy and download swap each synced pattern for the blocks inside it (patterns nested inside patterns too), so the layout arrives intact on a site that does not have those patterns. Before, the export only carried a reference to a pattern ID that meant nothing on the other site.
+* An "Include synced pattern content" checkbox in the Export panel turns this off if you want to keep the references.
+* If a pattern cannot be loaded, its reference is kept and you get a warning instead of a silent gap.
+
 = 1.1.1 =
 * Tested and confirmed compatible with WordPress 7.1.4.
 
@@ -77,6 +82,9 @@ No. Copying, downloading, and importing all run in your browser. Saving a patter
 * Save a selection as a synced pattern.
 
 == Upgrade Notice ==
+
+= 1.2.0 =
+Exports now include the content of synced patterns, so layouts that use them arrive complete on other sites.
 
 = 1.1.0 =
 Import can now pull external images into your media library and rewrite the links, so imported layouts no longer depend on the source site.

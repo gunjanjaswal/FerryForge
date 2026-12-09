@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/PHP-7.4%2B-777BB4?logo=php&logoColor=white" alt="PHP 7.4+">
   <img src="https://img.shields.io/badge/Tested%20up%20to-7.2-21759B?logo=wordpress&logoColor=white" alt="Tested up to 7.2">
   <img src="https://img.shields.io/badge/License-GPLv2%2B-3DA639?logo=gnu&logoColor=white" alt="License GPLv2+">
-  <img src="https://img.shields.io/badge/version-1.1.1-brightgreen" alt="Version 1.1.1">
+  <img src="https://img.shields.io/badge/version-1.2.0-brightgreen" alt="Version 1.2.0">
   <img src="https://img.shields.io/badge/build-no%20build%20step-blue" alt="No build step">
 </p>
 
@@ -29,7 +29,9 @@ That's the difference from a plain reusable block or a clipboard copy: the layou
 | | |
 |---|---|
 | **Export** | Copy the selected blocks (or the whole post) to your clipboard, or download them as a file. |
+| **Synced patterns included** | Exports swap each synced pattern for the blocks inside it, nested patterns too, so the layout arrives whole on a site that doesn't have those patterns. |
 | **Import** | Paste block markup or load an exported file, and the blocks drop straight into the post you're editing. |
+| **Image import** | Optionally copy external images into your own media library on import and update the links. |
 | **Save as pattern** | Turn any selection into a synced pattern you can reuse across the site. |
 | **Portable format** | Exports are plain block markup, readable by any WordPress editor. |
 | **Zero setup** | Runs on the editor's own scripts, no build step, no configuration. |
@@ -59,11 +61,14 @@ Then open any post or page and look for the Ferry Forge icon in the top-right of
    - **Copy blocks** to put them on your clipboard, ready to paste into any editor.
    - **Download as file** to save an `.html` file you can import later or share.
 
+Synced patterns in the selection are exported as the blocks inside them, so they arrive intact on the other site. Untick **Include synced pattern content** if you'd rather keep the pattern references. If a pattern can't be loaded, its reference is kept and you get a warning.
+
 ### Import
 
 1. Click into the spot where the blocks should land.
 2. Under **Import**, either paste block markup into the box and hit **Add blocks**, or load a file you exported earlier.
-3. The blocks appear in the post.
+3. Tick **Also import images into this site** if you want external images copied into your media library, with the links updated to point at the new copies.
+4. The blocks appear in the post.
 
 ### Save as pattern
 
@@ -91,7 +96,7 @@ Every top-level block in the post. Select specific blocks first if you only want
 Yes. Open the exported file, copy everything, and paste it into any block editor. The import panel just saves you that step.
 
 **Does it send my content anywhere?**
-No. Copy, download, and import all run in your browser. Saving a pattern uses your own site's REST API, exactly like the editor already does.
+No. Copy, download, and import all run in your browser. Saving a pattern, loading synced patterns for an export, and importing images use your own site's REST API. When you import images, your site downloads them from wherever they're hosted.
 
 ## Requirements
 
@@ -101,6 +106,11 @@ No. Copy, download, and import all run in your browser. Saving a pattern uses yo
 ## Changelog
 
 The full changelog lives in [`readme.txt`](readme.txt). Recent releases:
+
+### 1.2.0
+- New: synced patterns are now included in exports. Copy and download swap each synced pattern for the blocks inside it (patterns nested inside patterns too), so the layout arrives intact on a site that does not have those patterns. Before, the export only carried a reference to a pattern ID that meant nothing on the other site.
+- An "Include synced pattern content" checkbox in the Export panel turns this off if you want to keep the references.
+- If a pattern cannot be loaded, its reference is kept and you get a warning instead of a silent gap.
 
 ### 1.1.1
 - Tested and confirmed compatible with WordPress 7.1.4.
@@ -127,9 +137,11 @@ Found a bug or have an idea? Open an issue, or email me at [hello@gunjanjaswal.m
 
 **Gunjan Jaswal**
 
-- Website: [gunjanjaswal.me](https://gunjanjaswal.me)
+- Website: [gunjanjaswal.me](https://www.gunjanjaswal.me)
 - Email: [hello@gunjanjaswal.me](mailto:hello@gunjanjaswal.me)
 - Ko-fi: [ko-fi.com/gunjanjaswal](https://ko-fi.com/gunjanjaswal)
+- GitHub: [github.com/gunjanjaswal](https://github.com/gunjanjaswal)
+- WordPress.org: [wordpress.org/plugins/ferryforge](https://wordpress.org/plugins/ferryforge/)
 
 ## License
 

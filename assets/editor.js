@@ -17,11 +17,16 @@
 
 	var SIDEBAR_NAME = 'ferryforge-sidebar';
 
+	// How many levels of synced patterns inside synced patterns get inlined.
+	var MAX_PATTERN_DEPTH = 5;
+
 	function notice( type, message ) {
 		var dispatch = wp.data.dispatch( 'core/notices' );
 		var options = { type: 'snackbar', isDismissible: true };
 		if ( type === 'error' ) {
 			dispatch.createErrorNotice( message, { isDismissible: true } );
+		} else if ( type === 'warning' ) {
+			dispatch.createWarningNotice( message, { isDismissible: true } );
 		} else {
 			dispatch.createSuccessNotice( message, options );
 		}
@@ -60,6 +65,117 @@
 			} catch ( err ) {
 				reject( err );
 			}
+		} );
+	}
+
+	// Copy text that is still being prepared. ClipboardItem accepts a promise,
+	// so the write starts inside the click and survives the wait for the REST
+	// requests (Safari refuses clipboard writes that start later).
+	function copyWhenReady( textPromise ) {
+		if ( window.ClipboardItem && navigator.clipboard && navigator.clipboard.write ) {
+			try {
+				var item = new window.ClipboardItem( {
+					'text/plain': textPromise.then( function ( text ) {
+						return new Blob( [ text ], { type: 'text/plain' } );
+					} ),
+				} );
+				return navigator.clipboard.write( [ item ] ).catch( function () {
+					return textPromise.then( copyToClipboard );
+				} );
+			} catch ( err ) {
+				// Older ClipboardItem without promise support: use writeText below.
+			}
+		}
+		return textPromise.then( copyToClipboard );
+	}
+
+	function hasPatternRef( blocks ) {
+		return blocks.some( function ( block ) {
+			if ( block.name === 'core/block' && block.attributes && block.attributes.ref ) {
+				return true;
+			}
+			return !! ( block.innerBlocks && block.innerBlocks.length && hasPatternRef( block.innerBlocks ) );
+		} );
+	}
+
+	// Pattern overrides are stored on the core/block reference, keyed by the
+	// inner block's metadata name. Copy them onto the inlined blocks.
+	function applyOverrides( blocks, overrides ) {
+		return blocks.map( function ( block ) {
+			var attrs = block.attributes || {};
+			var name = attrs.metadata && attrs.metadata.name;
+			var next = Object.assign( {}, block );
+			if ( name && overrides[ name ] && typeof overrides[ name ] === 'object' ) {
+				next.attributes = Object.assign( {}, attrs, overrides[ name ] );
+			}
+			if ( block.innerBlocks && block.innerBlocks.length ) {
+				next.innerBlocks = applyOverrides( block.innerBlocks, overrides );
+			}
+			return next;
+		} );
+	}
+
+	// Replace synced pattern references (core/block) with the blocks they hold,
+	// so the export works on a site that does not have those patterns. A
+	// reference that cannot be loaded, loops back on itself, or sits deeper than
+	// MAX_PATTERN_DEPTH is kept as it is and counted in `skipped`.
+	function inlineSyncedPatterns( blocks ) {
+		var cache = {};
+		var skipped = 0;
+
+		function loadPattern( ref ) {
+			if ( ! cache[ ref ] ) {
+				cache[ ref ] = wp.apiFetch( { path: '/wp/v2/blocks/' + ref + '?context=edit' } ).then( function ( res ) {
+					if ( ! res || ! res.content || typeof res.content.raw !== 'string' ) {
+						throw new Error( 'Pattern ' + ref + ' has no content.' );
+					}
+					return res.content.raw;
+				} );
+			}
+			return cache[ ref ];
+		}
+
+		function walk( list, depth, chain ) {
+			return Promise.all(
+				list.map( function ( block ) {
+					var ref = block.name === 'core/block' && block.attributes && block.attributes.ref;
+					if ( ref ) {
+						ref = String( ref );
+						if ( depth >= MAX_PATTERN_DEPTH || chain.indexOf( ref ) !== -1 ) {
+							skipped++;
+							return [ block ];
+						}
+						return loadPattern( ref ).then(
+							function ( raw ) {
+								var inner = wp.blocks.parse( raw ).filter( function ( child ) {
+									return child && child.name;
+								} );
+								var overrides = block.attributes.content;
+								if ( overrides && typeof overrides === 'object' ) {
+									inner = applyOverrides( inner, overrides );
+								}
+								return walk( inner, depth + 1, chain.concat( ref ) );
+							},
+							function () {
+								skipped++;
+								return [ block ];
+							}
+						);
+					}
+					if ( block.innerBlocks && block.innerBlocks.length ) {
+						return walk( block.innerBlocks, depth, chain ).then( function ( inner ) {
+							return [ Object.assign( {}, block, { innerBlocks: inner } ) ];
+						} );
+					}
+					return [ block ];
+				} )
+			).then( function ( groups ) {
+				return [].concat.apply( [], groups );
+			} );
+		}
+
+		return walk( blocks, 0, [] ).then( function ( result ) {
+			return { blocks: result, skipped: skipped };
 		} );
 	}
 
@@ -106,6 +222,14 @@
 		var importMedia = mediaState[ 0 ];
 		var setImportMedia = mediaState[ 1 ];
 
+		var inlineState = useState( true );
+		var includePatterns = inlineState[ 0 ];
+		var setIncludePatterns = inlineState[ 1 ];
+
+		var exportingState = useState( false );
+		var exporting = exportingState[ 0 ];
+		var setExporting = exportingState[ 1 ];
+
 		function selectionLabel() {
 			var ids = wp.data.select( 'core/block-editor' ).getSelectedBlockClientIds();
 			if ( ids && ids.length ) {
@@ -114,21 +238,70 @@
 			return __( 'Nothing selected, so the whole post will be used.', 'ferryforge' );
 		}
 
+		// Resolves to { markup, skipped }. Any error becomes a rejection.
+		function buildMarkup( blocks ) {
+			return Promise.resolve().then( function () {
+				if ( ! includePatterns ) {
+					return { markup: wp.blocks.serialize( blocks ), skipped: 0 };
+				}
+				return inlineSyncedPatterns( blocks ).then( function ( result ) {
+					return { markup: wp.blocks.serialize( result.blocks ), skipped: result.skipped };
+				} );
+			} );
+		}
+
+		function warnSkipped( skipped ) {
+			if ( skipped > 0 ) {
+				notice( 'warning', __( 'Some synced patterns could not be loaded, so they were exported as pattern references. Those only show up on a site that has the same patterns.', 'ferryforge' ) );
+			}
+		}
+
 		function handleCopy() {
 			var blocks = collectBlocks();
 			if ( ! blocks.length ) {
 				notice( 'error', __( 'There are no blocks to copy yet.', 'ferryforge' ) );
 				return;
 			}
-			var markup = wp.blocks.serialize( blocks );
-			copyToClipboard( markup ).then(
-				function () {
-					notice( 'success', __( 'Blocks copied. Paste them into any block editor.', 'ferryforge' ) );
-				},
-				function () {
-					notice( 'error', __( 'Could not reach the clipboard. Try the download instead.', 'ferryforge' ) );
-				}
-			);
+
+			var copied = function () {
+				notice( 'success', __( 'Blocks copied. Paste them into any block editor.', 'ferryforge' ) );
+			};
+			var clipboardError = __( 'Could not reach the clipboard. Try the download instead.', 'ferryforge' );
+
+			// Nothing to fetch: copy straight away, inside the click.
+			if ( ! includePatterns || ! hasPatternRef( blocks ) ) {
+				copyToClipboard( wp.blocks.serialize( blocks ) ).then( copied, function () {
+					notice( 'error', clipboardError );
+				} );
+				return;
+			}
+
+			var prepareFailed = false;
+			var prepared = buildMarkup( blocks ).catch( function ( err ) {
+				prepareFailed = true;
+				throw err;
+			} );
+
+			setExporting( true );
+			copyWhenReady(
+				prepared.then( function ( result ) {
+					return result.markup;
+				} )
+			)
+				.then( function () {
+					return prepared;
+				} )
+				.then(
+					function ( result ) {
+						setExporting( false );
+						copied();
+						warnSkipped( result.skipped );
+					},
+					function () {
+						setExporting( false );
+						notice( 'error', prepareFailed ? __( 'The blocks could not be prepared for export. Please try again.', 'ferryforge' ) : clipboardError );
+					}
+				);
 		}
 
 		function handleDownload() {
@@ -137,9 +310,20 @@
 				notice( 'error', __( 'There are no blocks to export yet.', 'ferryforge' ) );
 				return;
 			}
-			var markup = wp.blocks.serialize( blocks );
-			downloadFile( markup, suggestedFilename() );
-			notice( 'success', __( 'Export file downloaded.', 'ferryforge' ) );
+
+			setExporting( true );
+			buildMarkup( blocks )
+				.then( function ( result ) {
+					downloadFile( result.markup, suggestedFilename() );
+					notice( 'success', __( 'Export file downloaded.', 'ferryforge' ) );
+					warnSkipped( result.skipped );
+				} )
+				.catch( function () {
+					notice( 'error', __( 'The blocks could not be prepared for export. Please try again.', 'ferryforge' ) );
+				} )
+				.then( function () {
+					setExporting( false );
+				} );
 		}
 
 		// Pull image URLs out of raw block markup.
@@ -273,14 +457,21 @@
 				PanelBody,
 				{ title: __( 'Export', 'ferryforge' ), initialOpen: true },
 				el( 'p', { className: 'ferryforge-hint' }, selectionLabel() ),
+				el( CheckboxControl, {
+					label: __( 'Include synced pattern content', 'ferryforge' ),
+					help: __( 'Swaps each synced pattern for the blocks inside it, so the export works on sites that do not have that pattern. Untick to keep them as pattern references.', 'ferryforge' ),
+					checked: includePatterns,
+					onChange: setIncludePatterns,
+					disabled: exporting,
+				} ),
 				el(
 					Button,
-					{ variant: 'primary', onClick: handleCopy, className: 'ferryforge-button' },
+					{ variant: 'primary', onClick: handleCopy, isBusy: exporting, disabled: exporting, className: 'ferryforge-button' },
 					__( 'Copy blocks', 'ferryforge' )
 				),
 				el(
 					Button,
-					{ variant: 'secondary', onClick: handleDownload, className: 'ferryforge-button' },
+					{ variant: 'secondary', onClick: handleDownload, isBusy: exporting, disabled: exporting, className: 'ferryforge-button' },
 					__( 'Download as file', 'ferryforge' )
 				)
 			),
