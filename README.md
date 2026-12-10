@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/PHP-7.4%2B-777BB4?logo=php&logoColor=white" alt="PHP 7.4+">
   <img src="https://img.shields.io/badge/Tested%20up%20to-7.2-21759B?logo=wordpress&logoColor=white" alt="Tested up to 7.2">
   <img src="https://img.shields.io/badge/License-GPLv2%2B-3DA639?logo=gnu&logoColor=white" alt="License GPLv2+">
-  <img src="https://img.shields.io/badge/version-1.2.0-brightgreen" alt="Version 1.2.0">
+  <img src="https://img.shields.io/badge/version-1.2.1-brightgreen" alt="Version 1.2.0">
   <img src="https://img.shields.io/badge/build-no%20build%20step-blue" alt="No build step">
 </p>
 
@@ -106,6 +106,9 @@ No. Copy, download, and import all run in your browser. Saving a pattern, loadin
 ## Changelog
 
 The full changelog lives in [`readme.txt`](readme.txt). Recent releases:
+
+### 1.2.1
+- Moved the "Tested up to" value out of the main plugin file. It now lives only in readme.txt, as WordPress.org requires. No feature changes.
 
 ### 1.2.0
 - New: synced patterns are now included in exports. Copy and download swap each synced pattern for the blocks inside it (patterns nested inside patterns too), so the layout arrives intact on a site that does not have those patterns. Before, the export only carried a reference to a pattern ID that meant nothing on the other site.
